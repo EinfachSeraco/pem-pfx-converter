@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Built twice by build.ps1:
+      1. Flavor=Uninstall  -> uninstall.exe (no payload, small)
+      2. default           -> PEM-PFX-Converter-Setup.exe (contains the app + uninstall.exe)
+    .NET Framework 4.8 ships with Windows 10/11, so the setup runs without any prerequisites.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>PEM-PFX-Converter-Setup</AssemblyName>
+    <RootNamespace>Setup</RootNamespace>
+    <ApplicationIcon>..\PemPfxConverter\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>PEM ⇄ PFX Converter Setup</Product>
+    <Authors>Einfach_Seraco</Authors>
+    <DebugType>none</DebugType>
+    <IntermediateOutputPath>obj\$(Flavor)$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Flavor)' == 'Uninstall'">
+    <AssemblyName>uninstall</AssemblyName>
+    <Product>PEM ⇄ PFX Converter Uninstaller</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <EmbeddedResource Include="..\PemPfxConverter\app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+
+  <!-- Payload, only present after build.ps1 has prepared it -->
+  <ItemGroup Condition="'$(Flavor)' != 'Uninstall'">
+    <EmbeddedResource Include="..\Build\payload.zip" LogicalName="payload.zip" Condition="Exists('..\Build\payload.zip')" />
+    <EmbeddedResource Include="..\Build\uninst\uninstall.exe" LogicalName="uninstall.exe" Condition="Exists('..\Build\uninst\uninstall.exe')" />
+  </ItemGroup>
+
+</Project>

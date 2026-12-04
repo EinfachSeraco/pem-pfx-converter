@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+Build/
+dist/
+TestResults/
+*.user
+.vs/
+.vscode/
+
+# Local working files (not part of the project)
+App/
+Doku/
+Tools/PdfPreview/
+*.exe

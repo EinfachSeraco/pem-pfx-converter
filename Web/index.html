@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en" data-ui="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PEM ⇄ PFX Converter</title>
+<meta name="description" content="Convert certificates between PEM and PFX (PKCS#12) – right in your browser, nothing is uploaded.">
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f4f6fb; --card: #ffffff; --text: #0f172a; --muted: #5b6b82; --border: #d9e0ea;
+    --field: #ffffff; --field-border: #c5cfdc; --accent: #2563eb; --accent-hover: #1d4ed8; --accent-ink: #ffffff;
+    --accent-soft: #e8f0fe; --ok: #15803d; --ok-soft: #e9f7ee; --err: #b91c1c; --err-soft: #fdecec;
+    --warn: #a16207; --code-bg: #f1f5f9; --shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 16px rgba(15,23,42,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1120; --card: #121a2b; --text: #e6ebf3; --muted: #93a3bb; --border: #243149;
+      --field: #0e1626; --field-border: #33435f; --accent: #4f8cff; --accent-hover: #6b9fff; --accent-ink: #ffffff;
+      --accent-soft: #16264a; --ok: #4ade80; --ok-soft: #10291c; --err: #f87171; --err-soft: #2d1416;
+      --warn: #facc15; --code-bg: #0a1220; --shadow: none;
+    }
+  }
+  /* Two languages side by side in the markup – the inactive one is hidden. */
+  html[data-ui="de"] body [lang="en"], html[data-ui="en"] body [lang="de"] { display: none !important; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+
+  header { display: flex; gap: 16px; align-items: center; margin-bottom: 18px; }
+  header svg { width: 56px; height: 56px; flex: none; }
+  header .titles { flex: 1; min-width: 0; }
+  h1 { font-size: 1.6rem; margin: 0; line-height: 1.2; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  .langs { display: inline-flex; border: 1px solid var(--field-border); border-radius: 8px; overflow: hidden; flex: none; align-self: flex-start; }
+  .langs button { appearance: none; border: none; background: var(--card); color: var(--muted); font: inherit; font-size: .85rem; font-weight: 600; padding: 4px 10px; cursor: pointer; }
+  .langs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .langs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  .privacy { display: flex; gap: 10px; align-items: flex-start; background: var(--accent-soft); border: 1px solid var(--border);
+             border-radius: 10px; padding: 10px 14px; margin-bottom: 18px; font-size: .93rem; }
+  .privacy svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--accent); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+  .tab { appearance: none; border: 1px solid transparent; border-bottom: none; background: none; color: var(--muted);
+         padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px 10px 0 0; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { background: var(--card); color: var(--text); border-color: var(--border); }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-top: none; border-radius: 0 0 12px 12px;
+           padding: 22px clamp(16px, 4vw, 28px) 26px; box-shadow: var(--shadow); }
+  .panel[hidden] { display: none; }
+
+  .field { margin-bottom: 18px; }
+  .field > label:not(.drop), .field > .label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .opt { font-weight: 400; color: var(--muted); }
+  .hint { color: var(--muted); font-size: .86rem; margin-top: 6px; }
+  code { font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-size: .85em; background: var(--code-bg);
+         padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 600px) { .row2 { grid-template-columns: 1fr; } .tab { padding: 10px 12px; } }
+  hr { border: none; border-top: 1px solid var(--border); margin: 6px 0 20px; }
+
+  input[type="text"], input[type="password"], select, textarea {
+    width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-border);
+    border-radius: 8px; padding: 8px 10px; }
+  textarea { font: 13px/1.45 Consolas, "Cascadia Mono", ui-monospace, monospace; min-height: 140px; resize: vertical; white-space: pre; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+
+  .drop { position: relative; display: flex; align-items: center; gap: 12px; border: 1.5px dashed var(--field-border);
+          border-radius: 10px; padding: 12px 14px; background: var(--field); cursor: pointer; min-height: 54px; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+  .drop .drop-text { flex: 1; min-width: 0; color: var(--muted); }
+  .drop .drop-text strong { color: var(--accent); font-weight: 600; }
+  .drop .drop-name { display: none; flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .drop.has-file .drop-text { display: none; }
+  .drop.has-file .drop-name { display: block; }
+  .drop-clear { display: none; border: none; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+  .drop.has-file .drop-clear { display: block; }
+  .drop-clear:hover { color: var(--err); background: var(--err-soft); }
+
+  .seg { display: inline-flex; border: 1px solid var(--field-border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+  .seg label { padding: 6px 14px; cursor: pointer; font-weight: 500; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: var(--accent); color: var(--accent-ink); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .radios label { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; font-weight: 400; cursor: pointer; }
+  .inline-btn { float: right; }
+
+  .btn { appearance: none; border: 1px solid transparent; background: var(--accent); color: var(--accent-ink); font: inherit;
+         font-weight: 600; padding: 10px 20px; border-radius: 9px; cursor: pointer; }
+  .btn:hover { background: var(--accent-hover); }
+  .btn:disabled { opacity: .6; cursor: progress; }
+  .btn.small { padding: 5px 12px; font-size: .88rem; font-weight: 600; }
+  .btn.ghost { background: transparent; color: var(--accent); border-color: var(--field-border); }
+  .btn.ghost:hover { background: var(--accent-soft); }
+  .actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+  .result { margin-top: 20px; border-radius: 10px; padding: 14px 16px; border: 1px solid var(--border); }
+  .result[hidden] { display: none; }
+  .result.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+  .result.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); }
+  .result h3 { margin: 0 0 6px; font-size: 1rem; }
+  .result.ok h3 { color: var(--ok); }
+  .result.err h3 { color: var(--err); }
+  .result p { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .result .warn { color: var(--warn); font-weight: 600; }
+  .files { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+  .file { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .file-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .file-name { flex: 1; min-width: 160px; font-weight: 600; overflow-wrap: anywhere; }
+  .file-name small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .file details { margin-top: 6px; }
+  .file summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
+  .file pre { margin: 6px 0 0; max-height: 220px; overflow: auto; background: var(--code-bg); border-radius: 6px; padding: 8px 10px;
+              font: 12px/1.4 Consolas, "Cascadia Mono", ui-monospace, monospace; }
+  .all { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+  footer { margin-top: 26px; color: var(--muted); font-size: .84rem; text-align: center; }
+  footer a { color: inherit; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <svg id="logo" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1E3A8A"/></linearGradient></defs>
+      <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#lg)"/>
+      <rect x="58" y="34" width="124" height="128" rx="14" fill="#00001e" opacity=".2"/>
+      <rect x="58" y="28" width="124" height="128" rx="14" fill="#fff"/>
+      <path d="M80 58H160M80 80H160M80 102H124" stroke="#9FB4D9" stroke-width="10" stroke-linecap="round"/>
+      <path d="M140 138L156 142L146 174L138 164L128 168ZM180 138L164 142L174 174L182 164L192 168Z" fill="#D97706"/>
+      <circle cx="160" cy="128" r="28" fill="#F59E0B"/>
+      <circle cx="160" cy="128" r="20" fill="none" stroke="#fff" stroke-opacity=".86" stroke-width="4"/>
+      <path d="M70 184H186M169 167L186 184L169 201M186 216H70M87 199L70 216L87 233" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="titles">
+      <h1><span lang="de">PEM ⇄ PFX Konverter</span><span lang="en">PEM ⇄ PFX Converter</span></h1>
+      <p><span lang="de">Zertifikate zwischen PEM und PFX (PKCS#12) umwandeln</span><span lang="en">Convert certificates between PEM and PFX (PKCS#12)</span></p>
+    </div>
+    <div class="langs" role="group" aria-label="Sprache / Language">
+      <button type="button" data-lang="de" aria-pressed="false">DE</button>
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+    </div>
+  </header>
+
+  <div class="privacy">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <div lang="de"><strong>Alles bleibt auf Ihrem Gerät.</strong> Zertifikate, Schlüssel und Passwörter werden ausschließlich lokal in Ihrem Browser verarbeitet und nicht hochgeladen.</div>
+    <div lang="en"><strong>Everything stays on your device.</strong> Certificates, keys and passwords are processed locally in your browser only and are never uploaded.</div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-a" aria-controls="panel-a" aria-selected="true">PEM → PFX</button>
+    <button class="tab" role="tab" id="tab-b" aria-controls="panel-b" aria-selected="false" tabindex="-1">PFX → PEM</button>
+  </div>
+
+  <!-- ============================================================ PEM -> PFX -->
+  <section class="panel" id="panel-a" role="tabpanel" aria-labelledby="tab-a">
+    <form id="form-a" novalidate>
+      <div class="field">
+        <div class="label" id="lbl-cert"><span lang="de">Zertifikat</span><span lang="en">Certificate</span></div>
+        <label class="drop" id="a-cert" aria-labelledby="lbl-cert">
+          <input type="file" accept=".pem,.crt,.cer,.der,.txt">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
+          <span class="drop-text"><span lang="de"><strong>Datei auswählen</strong> oder hierher ziehen</span><span lang="en"><strong>Choose a file</strong> or drop it here</span></span>
+          <span class="drop-name"></span>
+          <button type="button" class="drop-clear" aria-label="Remove">×</button>
+        </label>
+        <div class="hint" lang="de">Format: PEM-Text mit <code>-----BEGIN CERTIFICATE-----</code> (Endung meist .crt, .pem oder .cer). Binäre DER-Dateien (.cer/.der) werden ebenfalls erkannt. Die Datei darf zusätzlich Zwischenzertifikate und den Schlüssel enthalten.</div>
+        <div class="hint" lang="en">Format: PEM text with <code>-----BEGIN CERTIFICATE-----</code> (usually .crt, .pem or .cer). Binary DER files (.cer/.der) are detected as well. The file may also contain intermediate certificates and the key.</div>
+      </div>
+
+      <div class="field">
+        <div class="label"><span lang="de">Privater Schlüssel</span><span lang="en">Private key</span></div>
+        <div class="seg" role="radiogroup" aria-label="Key source">
+          <label><input type="radio" name="keymode" value="file" checked> <span lang="de">Aus Datei</span><span lang="en">From file</span></label>
+          <label><input type="radio" name="keymode" value="text"> <span lang="de">Als Text einfügen</span><span lang="en">Paste as text</span></label>
+        </div>
+        <div id="key-file-box">
+          <label class="drop" id="a-key" aria-label="Key file">
+            <input type="file" accept=".key,.pem,.txt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M17 6l3 3M14 9l2 2"/></svg>
+            <span class="drop-text"><span lang="de"><strong>Schlüsseldatei auswählen</strong> oder hierher ziehen</span><span lang="en"><strong>Choose the key file</strong> or drop it here</span></span>
+            <span class="drop-name"></span>
+            <button type="button" class="drop-clear" aria-label="Remove">×</button>
+          </label>
+          <div class="hint" lang="de">Format: PEM-Text, Endung meist .key oder .pem. Unterstützt werden <code>-----BEGIN PRIVATE KEY-----</code> (PKCS#8), <code>-----BEGIN RSA PRIVATE KEY-----</code> (PKCS#1), <code>-----BEGIN EC PRIVATE KEY-----</code> und <code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code>. Leer lassen, wenn der Schlüssel bereits in der Zertifikatsdatei steckt.</div>
+          <div class="hint" lang="en">Format: PEM text, usually .key or .pem. Supported: <code>-----BEGIN PRIVATE KEY-----</code> (PKCS#8), <code>-----BEGIN RSA PRIVATE KEY-----</code> (PKCS#1), <code>-----BEGIN EC PRIVATE KEY-----</code> and <code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code>. Leave empty if the key is already contained in the certificate file.</div>
+        </div>
+        <div id="key-text-box" hidden>
+          <button type="button" class="btn small ghost inline-btn" id="a-paste"><span lang="de">Aus Zwischenablage einfügen</span><span lang="en">Paste from clipboard</span></button>
+          <label for="a-keytext" class="sr-only">Private key</label>
+          <textarea id="a-keytext" spellcheck="false" autocomplete="off" placeholder="-----BEGIN PRIVATE KEY-----&#10;MIIEvQIBADANBgkqhkiG9w0BAQEFAASC...&#10;-----END PRIVATE KEY-----"></textarea>
+          <div class="hint" lang="de">Den kompletten Schlüssel einfügen – inklusive der Zeilen <code>-----BEGIN … PRIVATE KEY-----</code> und <code>-----END … PRIVATE KEY-----</code>. Erlaubt sind dieselben Formate wie bei der Datei (PKCS#8, PKCS#1/RSA, EC, verschlüsselt). Sie können auch eine Datei auf das Feld ziehen.</div>
+          <div class="hint" lang="en">Paste the complete key – including the lines <code>-----BEGIN … PRIVATE KEY-----</code> and <code>-----END … PRIVATE KEY-----</code>. The same formats as for the file are accepted (PKCS#8, PKCS#1/RSA, EC, encrypted). You can also drop a file onto the field.</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="a-keypw"><span lang="de">Schlüssel-Passwort</span><span lang="en">Key password</span> <span class="opt">(optional)</span></label>
+        <input type="password" id="a-keypw" autocomplete="off">
+        <div class="hint" lang="de">Nur nötig, wenn der Schlüssel verschlüsselt ist (<code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code>). Sonst leer lassen.</div>
+        <div class="hint" lang="en">Only needed if the key is encrypted (<code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code>). Otherwise leave empty.</div>
+      </div>
+
+      <div class="field">
+        <div class="label"><span lang="de">Zwischenzertifikate</span><span lang="en">Intermediate certificates</span> <span class="opt">(optional)</span></div>
+        <label class="drop" id="a-chain" aria-label="Intermediate certificates">
+          <input type="file" accept=".pem,.crt,.cer,.der,.txt">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+          <span class="drop-text"><span lang="de"><strong>CA-Bundle auswählen</strong> oder hierher ziehen</span><span lang="en"><strong>Choose the CA bundle</strong> or drop it here</span></span>
+          <span class="drop-name"></span>
+          <button type="button" class="drop-clear" aria-label="Remove">×</button>
+        </label>
+        <div class="hint" lang="de">Format: PEM-Text mit einem oder mehreren <code>-----BEGIN CERTIFICATE-----</code> Blöcken hintereinander (z. B. chain.crt, ca-bundle.crt vom Zertifikatsanbieter). Die Reihenfolge ist egal, sie wird automatisch sortiert.</div>
+        <div class="hint" lang="en">Format: PEM text with one or more <code>-----BEGIN CERTIFICATE-----</code> blocks in a row (e.g. chain.crt, ca-bundle.crt from your certificate provider). The order does not matter, it is sorted automatically.</div>
+      </div>
+
+      <hr>
+
+      <div class="row2">
+        <div class="field">
+          <label for="a-pw"><span lang="de">PFX-Passwort</span><span lang="en">PFX password</span></label>
+          <input type="password" id="a-pw" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="a-pw2"><span lang="de">Passwort bestätigen</span><span lang="en">Confirm password</span></label>
+          <input type="password" id="a-pw2" autocomplete="new-password">
+        </div>
+      </div>
+      <div class="hint" style="margin:-10px 0 18px" lang="de">Schützt die PFX-Datei und den darin enthaltenen Schlüssel. Wird beim Import (z. B. in Windows, IIS, Azure) abgefragt.</div>
+      <div class="hint" style="margin:-10px 0 18px" lang="en">Protects the PFX file and the key inside it. Asked for when importing (e.g. in Windows, IIS, Azure).</div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="a-enc"><span lang="de">Verschlüsselung</span><span lang="en">Encryption</span></label>
+          <select id="a-enc">
+            <option value="aes" data-de="AES-256 (modern, empfohlen)" data-en="AES-256 (modern, recommended)">AES-256 (modern, recommended)</option>
+            <option value="3des" data-de="TripleDES / SHA-1 (für ältere Systeme)" data-en="TripleDES / SHA-1 (for older systems)">TripleDES / SHA-1 (for older systems)</option>
+          </select>
+          <div class="hint" lang="de">AES-256: Windows 10 / Server 2019 und neuer, OpenSSL 3, aktuelle Java-Versionen. TripleDES: Windows Server 2016 und älter oder Java 8.</div>
+          <div class="hint" lang="en">AES-256: Windows 10 / Server 2019 and newer, OpenSSL 3, current Java versions. TripleDES: Windows Server 2016 and older, or Java 8.</div>
+        </div>
+        <div class="field">
+          <label for="a-out"><span lang="de">Dateiname</span><span lang="en">File name</span></label>
+          <input type="text" id="a-out" placeholder="certificate.pfx" spellcheck="false">
+          <div class="hint" lang="de">Endung .pfx oder .p12 – beides ist dasselbe Format (PKCS#12, binär).</div>
+          <div class="hint" lang="en">Extension .pfx or .p12 – both are the same format (PKCS#12, binary).</div>
+        </div>
+      </div>
+
+      <div class="actions"><button class="btn" type="submit" id="a-go"><span lang="de">In PFX umwandeln</span><span lang="en">Convert to PFX</span></button></div>
+    </form>
+    <div class="result" id="a-result" hidden aria-live="polite"></div>
+  </section>
+
+  <!-- ============================================================ PFX -> PEM -->
+  <section class="panel" id="panel-b" role="tabpanel" aria-labelledby="tab-b" hidden>
+    <form id="form-b" novalidate>
+      <div class="field">
+        <div class="label" id="lbl-pfx"><span lang="de">PFX-Datei</span><span lang="en">PFX file</span></div>
+        <label class="drop" id="b-pfx" aria-labelledby="lbl-pfx">
+          <input type="file" accept=".pfx,.p12">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><rect x="8" y="13" width="8" height="5" rx="1"/><path d="M10 13v-1.5a2 2 0 0 1 4 0V13"/></svg>
+          <span class="drop-text"><span lang="de"><strong>Datei auswählen</strong> oder hierher ziehen</span><span lang="en"><strong>Choose a file</strong> or drop it here</span></span>
+          <span class="drop-name"></span>
+          <button type="button" class="drop-clear" aria-label="Remove">×</button>
+        </label>
+        <div class="hint" lang="de">Format: PKCS#12 (Binärdatei), Endung .pfx oder .p12. Enthält in der Regel das Zertifikat, den privaten Schlüssel und die Zwischenzertifikate – z. B. aus einem Windows-Export oder von IIS.</div>
+        <div class="hint" lang="en">Format: PKCS#12 (binary file), extension .pfx or .p12. Usually contains the certificate, the private key and the intermediate certificates – e.g. from a Windows export or from IIS.</div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="b-pw"><span lang="de">PFX-Passwort</span><span lang="en">PFX password</span></label>
+          <input type="password" id="b-pw" autocomplete="off">
+          <div class="hint" lang="de">Das Passwort, das beim Erstellen/Exportieren der PFX vergeben wurde. Leer lassen, wenn keins gesetzt ist.</div>
+          <div class="hint" lang="en">The password that was set when the PFX was created/exported. Leave empty if there is none.</div>
+        </div>
+        <div class="field">
+          <label for="b-base"><span lang="de">Dateiname</span><span lang="en">File name</span> <span class="opt"><span lang="de">(ohne Endung)</span><span lang="en">(no extension)</span></span></label>
+          <input type="text" id="b-base" placeholder="certificate" spellcheck="false">
+          <div class="hint" lang="de">Daraus entstehen z. B. name.crt, name.key, name.chain.crt und name.fullchain.crt.</div>
+          <div class="hint" lang="en">This produces e.g. name.crt, name.key, name.chain.crt and name.fullchain.crt.</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label"><span lang="de">Ausgabeformat</span><span lang="en">Output format</span></div>
+        <div class="radios">
+          <label><input type="radio" name="bfmt" value="separate" checked> <span><span lang="de">Getrennte Dateien</span><span lang="en">Separate files</span> <span class="opt">(.crt, .key, .chain.crt, .fullchain.crt)</span></span></label>
+          <label><input type="radio" name="bfmt" value="combined"> <span><span lang="de">Eine kombinierte Datei</span><span lang="en">One combined file</span> <span class="opt"><span lang="de">(.pem mit Schlüssel + Zertifikat + Kette)</span><span lang="en">(.pem with key + certificate + chain)</span></span></span></label>
+        </div>
+        <div class="hint" lang="de">Alle Ausgabedateien sind PEM-Text (<code>-----BEGIN …-----</code>). .crt = Zertifikat, .key = privater Schlüssel (PKCS#8), .chain.crt = nur Zwischenzertifikate, .fullchain.crt = Zertifikat + Kette (für nginx, HAProxy u. Ä.).</div>
+        <div class="hint" lang="en">All output files are PEM text (<code>-----BEGIN …-----</code>). .crt = certificate, .key = private key (PKCS#8), .chain.crt = intermediates only, .fullchain.crt = certificate + chain (for nginx, HAProxy etc.).</div>
+      </div>
+
+      <div class="field">
+        <label for="b-keypw"><span lang="de">Schlüssel verschlüsseln</span><span lang="en">Encrypt key</span> <span class="opt">(optional)</span></label>
+        <input type="password" id="b-keypw" autocomplete="new-password">
+        <div class="hint" lang="de">Mit Passwort wird der Schlüssel als <code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code> gespeichert. Leer = unverschlüsselt (<code>-----BEGIN PRIVATE KEY-----</code>), wie es z. B. nginx und Apache erwarten.</div>
+        <div class="hint" lang="en">With a password the key is saved as <code>-----BEGIN ENCRYPTED PRIVATE KEY-----</code>. Empty = unencrypted (<code>-----BEGIN PRIVATE KEY-----</code>), as expected by e.g. nginx and Apache.</div>
+      </div>
+
+      <div class="actions"><button class="btn" type="submit" id="b-go"><span lang="de">In PEM umwandeln</span><span lang="en">Convert to PEM</span></button></div>
+    </form>
+    <div class="result" id="b-result" hidden aria-live="polite"></div>
+  </section>
+
+  <footer>
+    <span lang="de">Unterstützt RSA- und ECDSA-Schlüssel (P-256, P-384, P-521). Verarbeitung mit <a href="https://github.com/digitalbazaar/forge" rel="noopener">node-forge</a> und der Web Crypto API Ihres Browsers.</span>
+    <span lang="en">Supports RSA and ECDSA keys (P-256, P-384, P-521). Processing with <a href="https://github.com/digitalbazaar/forge" rel="noopener">node-forge</a> and your browser's Web Crypto API.</span>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/forge/1.3.1/forge.min.js"
+        integrity="sha384-xE6n3RBMZWgwAhyzoIMfY7HN3oDBa/+HBwFFNyxsdY8kseup7C4Blx1yDzprEESV"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+'use strict';
+(() => {
+// ============================================================ Language
+
+const $ = (id) => document.getElementById(id);
+let lang = 'en';
+/** Returns the German or the English text, depending on the selected language. */
+const T = (de, en) => lang === 'de' ? de : en;
+
+function setLang(l) {
+  lang = l === 'de' ? 'de' : 'en';
+  document.documentElement.lang = lang;
+  document.documentElement.dataset.ui = lang;
+  document.title = T('PEM ⇄ PFX Konverter', 'PEM ⇄ PFX Converter');
+  document.querySelectorAll('.langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+  document.querySelectorAll('option[data-de]').forEach(o => o.textContent = o.dataset[lang]);
+  $('a-out').placeholder = T('zertifikat.pfx', 'certificate.pfx');
+  $('b-base').placeholder = T('zertifikat', 'certificate');
+  document.querySelectorAll('.drop-clear').forEach(b => b.setAttribute('aria-label', T('Auswahl entfernen', 'Remove selection')));
+  try { localStorage.setItem('pempfx-lang', lang); } catch { /* storage may be blocked */ }
+}
+let saved = null;
+try { saved = localStorage.getItem('pempfx-lang'); } catch { /* ignore */ }
+setLang(saved || ((navigator.language || '').toLowerCase().startsWith('de') ? 'de' : 'en'));
+document.querySelectorAll('.langs button').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+// ============================================================ Basics
+
+class UserError extends Error {}
+
+const OID = {
+  rsa: '1.2.840.113549.1.1.1', ec: '1.2.840.10045.2.1',
+  data: '1.2.840.113549.1.7.1', certBag: '1.2.840.113549.1.12.10.1.3', shroudedKeyBag: '1.2.840.113549.1.12.10.1.2',
+  keyBag: '1.2.840.113549.1.12.10.1.1', x509: '1.2.840.113549.1.9.22.1', localKeyId: '1.2.840.113549.1.9.21',
+  sha1: '1.3.14.3.2.26', sha256: '2.16.840.1.101.3.4.2.1', pbe3des: '1.2.840.113549.1.12.1.3',
+};
+const CURVES = { '1.2.840.10045.3.1.7': 'P-256', '1.3.132.0.34': 'P-384', '1.3.132.0.35': 'P-521' };
+const PFX_ITER = 2048, KEY_ITER = 10000;
+
+if (!window.forge) {
+  window.addEventListener('load', () => showError($('a-result'), T(
+    'Die Krypto-Bibliothek (node-forge) konnte nicht geladen werden. Bitte Internetverbindung prüfen oder die Bibliothek lokal einbinden.',
+    'The crypto library (node-forge) could not be loaded. Please check your internet connection or host the library locally.')));
+  return;
+}
+const pki = forge.pki, asn1 = forge.asn1, util = forge.util, Ty = asn1.Type, C = asn1.Class;
+
+// ASN.1 building blocks
+const derOf = (n) => asn1.toDer(n).getBytes();
+const seq = (v) => asn1.create(C.UNIVERSAL, Ty.SEQUENCE, true, v);
+const set = (v) => asn1.create(C.UNIVERSAL, Ty.SET, true, v);
+const oid = (o) => asn1.create(C.UNIVERSAL, Ty.OID, false, asn1.oidToDer(o).getBytes());
+const octet = (b) => asn1.create(C.UNIVERSAL, Ty.OCTETSTRING, false, b);
+const int = (n) => asn1.create(C.UNIVERSAL, Ty.INTEGER, false, asn1.integerToDer(n).getBytes());
+const nul = () => asn1.create(C.UNIVERSAL, Ty.NULL, false, '');
+const ctx0 = (v) => asn1.create(C.CONTEXT_SPECIFIC, 0, true, [v]);
+
+const bytesToBin = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return s; };
+const binToBytes = (s) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+const readBytes = async (file) => new Uint8Array(await file.arrayBuffer());
+const decodeText = (u8) => new TextDecoder('utf-8').decode(u8);
+const sha1Hex = (bin) => forge.md.sha1.create().update(bin).digest().toHex();
+const toPem = (type, bin) => forge.pem.encode({ type, body: bin }, { maxline: 64 }).replace(/\r\n/g, '\n');
+
+function pemBlocks(text) {
+  try { return forge.pem.decode(text); }
+  catch (e) { throw new UserError(T('Die PEM-Daten sind beschädigt: ', 'The PEM data is corrupt: ') + e.message); }
+}
+
+// ============================================================ Certificates
+
+function parseCert(der, source) {
+  let root;
+  try { root = asn1.fromDer(der, { decodeBitStrings: false }); }
+  catch (e) { throw new UserError(T(`Zertifikat in ${source} ist beschädigt.`, `Certificate in ${source} is corrupt.`)); }
+  try {
+    const tbs = root.value[0];
+    const o = tbs.value[0].tagClass === C.CONTEXT_SPECIFIC ? 1 : 0;   // optional version field
+    const issuer = tbs.value[o + 2], validity = tbs.value[o + 3], subject = tbs.value[o + 4], spki = tbs.value[o + 5];
+    const toDate = (n) => n.type === Ty.UTCTIME ? asn1.utcTimeToDate(n.value) : asn1.generalizedTimeToDate(n.value);
+    const attrs = pki.RDNAttributesAsArray(subject);
+    const cnAttr = attrs.find(a => a.shortName === 'CN') || attrs[attrs.length - 1];
+    const algOid = asn1.derToOid(spki.value[0].value[0].value);
+    const params = spki.value[0].value[1];
+    const curve = algOid === OID.ec && params && params.type === Ty.OID ? CURVES[asn1.derToOid(params.value)] : null;
+    const spkiDer = derOf(spki);
+    let keyDesc = algOid;
+    if (algOid === OID.rsa) keyDesc = 'RSA ' + pki.publicKeyFromAsn1(asn1.fromDer(spkiDer)).n.bitLength();
+    else if (algOid === OID.ec) keyDesc = 'ECDSA ' + (curve || T('unbekannte Kurve', 'unknown curve'));
+    return {
+      der, thumb: sha1Hex(der), cn: cnAttr ? cnAttr.value : T('(ohne Namen)', '(no name)'),
+      subjectDer: derOf(subject), issuerDer: derOf(issuer),
+      notAfter: toDate(validity.value[1]), algOid, curve, spkiDer, keyDesc,
+    };
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    throw new UserError(T(`Zertifikat in ${source} konnte nicht gelesen werden.`, `Certificate in ${source} could not be read.`));
+  }
+}
+
+function certsFromBytes(u8, source) {
+  const text = decodeText(u8);
+  if (text.includes('-----BEGIN')) {
+    return pemBlocks(text).filter(b => b.type === 'CERTIFICATE' || b.type === 'X509 CERTIFICATE').map(b => parseCert(b.body, source));
+  }
+  try { return [parseCert(bytesToBin(u8), source)]; }
+  catch { throw new UserError(T(`${source} ist weder eine PEM- noch eine DER-Zertifikatsdatei.`, `${source} is neither a PEM nor a DER certificate file.`)); }
+}
+
+function describe(c) {
+  const d = c.notAfter, p = (n) => String(n).padStart(2, '0');
+  const date = lang === 'de' ? `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return { text: `${c.cn}  |  ${T('gültig bis', 'valid until')} ${date}  |  ${c.keyDesc}`, expired: d < new Date() };
+}
+
+/** Orders the chain from the leaf's issuer up to the root. */
+function orderChain(leaf, others) {
+  const rest = others.slice(), out = [];
+  let cur = leaf;
+  while (cur.subjectDer !== cur.issuerDer) {
+    const i = rest.findIndex(c => c.subjectDer === cur.issuerDer);
+    if (i < 0) break;
+    cur = rest.splice(i, 1)[0];
+    out.push(cur);
+  }
+  return out.concat(rest);
+}
+
+/** Without a key: the certificate that has not issued any other one. */
+function findLeaf(certs) {
+  return certs.find(c => !certs.some(o => o !== c && o.issuerDer === c.subjectDer)) || certs[0];
+}
+
+// ============================================================ Private keys
+
+/** Wraps a SEC1 "EC PRIVATE KEY" into PKCS#8. */
+function wrapEcKey(sec1Der) {
+  const ec = asn1.fromDer(sec1Der);
+  const p = ec.value.find(v => v.tagClass === C.CONTEXT_SPECIFIC && v.type === 0);
+  if (!p) throw new UserError(T('Der EC-Schlüssel enthält keine Kurvenangabe und kann nicht verarbeitet werden.',
+                                'The EC key contains no curve information and cannot be processed.'));
+  return seq([int(0), seq([oid(OID.ec), p.value[0]]), octet(sec1Der)]);
+}
+
+function analyzeKeyInfo(info) {
+  const alg = asn1.derToOid(info.value[1].value[0].value);
+  const der = derOf(info);
+  if (alg === OID.rsa) {
+    const k = pki.privateKeyFromAsn1(info);
+    return { info, der, kind: 'RSA', id: 'rsa:' + k.n.toString(16) };
+  }
+  if (alg === OID.ec) {
+    const params = info.value[1].value[1];
+    const curve = params && params.type === Ty.OID ? CURVES[asn1.derToOid(params.value)] : null;
+    if (!curve) throw new UserError(T('Diese EC-Kurve wird nicht unterstützt (unterstützt: P-256, P-384, P-521).',
+                                      'This EC curve is not supported (supported: P-256, P-384, P-521).'));
+    return { info, der, kind: 'EC', curve };
+  }
+  throw new UserError(T('Dieser Schlüsseltyp wird nicht unterstützt (unterstützt: RSA und ECDSA).',
+                        'This key type is not supported (supported: RSA and ECDSA).'));
+}
+
+function keyFromBlock(b, password) {
+  if (b.procType && b.procType.type === 'ENCRYPTED') {
+    throw new UserError(T(
+      'Der Schlüssel ist im alten OpenSSL-Format verschlüsselt (Proc-Type: 4,ENCRYPTED), das hier nicht unterstützt wird.\nBitte vorher umwandeln, z. B.:  openssl pkcs8 -topk8 -in alt.key -out neu.key',
+      'The key is encrypted in the legacy OpenSSL format (Proc-Type: 4,ENCRYPTED), which is not supported here.\nPlease convert it first, e.g.:  openssl pkcs8 -topk8 -in old.key -out new.key'));
+  }
+  let info;
+  switch (b.type) {
+    case 'PRIVATE KEY': info = asn1.fromDer(b.body); break;
+    case 'RSA PRIVATE KEY': info = pki.wrapRsaPrivateKey(asn1.fromDer(b.body)); break;
+    case 'EC PRIVATE KEY': info = wrapEcKey(b.body); break;
+    case 'ENCRYPTED PRIVATE KEY':
+      if (!password) throw new UserError(T('Der private Schlüssel ist verschlüsselt – bitte das Schlüssel-Passwort angeben.',
+                                           'The private key is encrypted – please enter the key password.'));
+      try { info = pki.decryptPrivateKeyInfo(asn1.fromDer(b.body), password); } catch { info = null; }
+      if (!info) throw new UserError(T('Der private Schlüssel konnte nicht entschlüsselt werden – Passwort falsch oder Verschlüsselungsverfahren nicht unterstützt.',
+                                       'The private key could not be decrypted – wrong password or unsupported encryption method.'));
+      break;
+    default: throw new UserError(T('Unbekannter Schlüsseltyp: ', 'Unknown key type: ') + b.type);
+  }
+  return analyzeKeyInfo(info);
+}
+
+function parseKey(text, password, pasted) {
+  try {
+    const t = text.trim();
+    if (!t.includes('-----BEGIN')) {
+      // Only the Base64 block without header/footer lines: try the usual formats.
+      const b64 = t.replace(/\s+/g, '');
+      if (!b64 || !/^[A-Za-z0-9+/]+=*$/.test(b64)) {
+        throw new UserError(T('Der eingefügte Text ist kein gültiger Schlüssel. Erwartet wird PEM-Text, der mit -----BEGIN ... PRIVATE KEY----- beginnt.',
+                              'The pasted text is not a valid key. Expected PEM text starting with -----BEGIN ... PRIVATE KEY-----.'));
+      }
+      const der = util.decode64(b64);
+      const types = password ? ['ENCRYPTED PRIVATE KEY'] : ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'];
+      for (const type of types) { try { return keyFromBlock({ type, body: der }, password); } catch (e) { if (type === types[types.length - 1]) throw e; } }
+    }
+    const blocks = pemBlocks(t).filter(b => /PRIVATE KEY$/.test(b.type));
+    if (!blocks.length) {
+      throw new UserError(pasted
+        ? T('Der eingefügte Text enthält keinen privaten Schlüssel (erwartet: -----BEGIN ... PRIVATE KEY-----). Möglicherweise wurde ein Zertifikat oder ein öffentlicher Schlüssel eingefügt.',
+            'The pasted text contains no private key (expected: -----BEGIN ... PRIVATE KEY-----). You may have pasted a certificate or a public key.')
+        : T('Kein privater Schlüssel gefunden (erwartet: -----BEGIN ... PRIVATE KEY-----).',
+            'No private key found (expected: -----BEGIN ... PRIVATE KEY-----).'));
+    }
+    if (blocks.length > 1) throw new UserError(T('Es wurde mehr als ein privater Schlüssel gefunden. Bitte nur einen Schlüssel angeben.',
+                                                 'More than one private key was found. Please provide only one key.'));
+    return keyFromBlock(blocks[0], password);
+  } catch (e) {
+    if (e instanceof UserError) throw e;
+    throw new UserError(T('Der private Schlüssel konnte nicht gelesen werden – Datei beschädigt oder Format nicht unterstützt.',
+                          'The private key could not be read – corrupt file or unsupported format.'));
+  }
+}
+
+// ============================================================ Matching key and certificate
+
+function requireWebCrypto() {
+  if (!window.crypto || !crypto.subtle) {
+    throw new UserError(T('Für EC-Schlüssel wird die Web Crypto API benötigt. Diese steht nur auf HTTPS-Seiten zur Verfügung.',
+                          'EC keys require the Web Crypto API, which is only available on HTTPS pages.'));
+  }
+}
+
+/** A comparable identity of the public key: RSA modulus, or EC curve point. */
+async function keyId(key) {
+  if (key.kind === 'RSA') return key.id;
+  requireWebCrypto();
+  try {
+    const k = await crypto.subtle.importKey('pkcs8', binToBytes(key.der), { name: 'ECDSA', namedCurve: key.curve }, true, ['sign']);
+    const j = await crypto.subtle.exportKey('jwk', k);
+    return `ec:${key.curve}:${j.x}:${j.y}`;
+  } catch { throw new UserError(T('Der EC-Schlüssel konnte nicht gelesen werden.', 'The EC key could not be read.')); }
+}
+
+async function certKeyId(cert) {
+  if (cert.algOid === OID.rsa) return 'rsa:' + pki.publicKeyFromAsn1(asn1.fromDer(cert.spkiDer)).n.toString(16);
+  if (cert.algOid === OID.ec && cert.curve) {
+    requireWebCrypto();
+    try {
+      const k = await crypto.subtle.importKey('spki', binToBytes(cert.spkiDer), { name: 'ECDSA', namedCurve: cert.curve }, true, ['verify']);
+      const j = await crypto.subtle.exportKey('jwk', k);
+      return `ec:${cert.curve}:${j.x}:${j.y}`;
+    } catch { return null; }
+  }
+  return null;
+}
+
+async function findCertForKey(certs, key) {
+  const id = await keyId(key);
+  for (const c of certs) if (await certKeyId(c) === id) return c;
+  return null;
+}
+
+// ============================================================ Building PKCS#12
+// node-forge's own PKCS#12 builder only supports RSA, so the structure is assembled here.
+
+function encryptKeyLegacy3des(info, password) {
+  const salt = forge.random.getBytesSync(8);
+  const sb = () => util.createBuffer(salt);
+  const key = forge.pkcs12.generateKey(password, sb(), 1, PFX_ITER, 24).getBytes();
+  const iv = forge.pkcs12.generateKey(password, sb(), 2, PFX_ITER, 8).getBytes();
+  const cipher = forge.cipher.createCipher('3DES-CBC', key);
+  cipher.start({ iv });
+  cipher.update(util.createBuffer(derOf(info)));
+  cipher.finish();
+  return seq([seq([oid(OID.pbe3des), seq([octet(salt), int(PFX_ITER)])]), octet(cipher.output.getBytes())]);
+}
+
+function buildPfx(keyInfo, certDers, password, mode) {
+  const localKeyId = forge.md.sha1.create().update(certDers[0]).digest().getBytes();
+  const keyIdAttr = () => set([seq([oid(OID.localKeyId), set([octet(localKeyId)])])]);
+
+  const encKey = mode === '3des'
+    ? encryptKeyLegacy3des(keyInfo, password)
+    : pki.encryptPrivateKeyInfo(keyInfo, password, { algorithm: 'aes256', count: PFX_ITER, prfAlgorithm: 'sha256' });
+
+  const keyBag = seq([oid(OID.shroudedKeyBag), ctx0(encKey), keyIdAttr()]);
+  const certBags = certDers.map((der, i) => {
+    const bag = [oid(OID.certBag), ctx0(seq([oid(OID.x509), ctx0(octet(der))]))];
+    if (i === 0) bag.push(keyIdAttr());
+    return seq(bag);
+  });
+  const contentInfo = (safeContents) => seq([oid(OID.data), ctx0(octet(derOf(safeContents)))]);
+  const authSafeDer = derOf(seq([contentInfo(seq(certBags)), contentInfo(seq([keyBag]))]));
+
+  // Integrity check (MAC) derived from the password
+  const md = mode === '3des' ? forge.md.sha1.create() : forge.md.sha256.create();
+  const macSalt = forge.random.getBytesSync(8);
+  const macKey = forge.pkcs12.generateKey(password, util.createBuffer(macSalt), 3, PFX_ITER, md.digestLength, md);
+  const hmac = forge.hmac.create();
+  hmac.start(md, macKey);
+  hmac.update(authSafeDer);
+  const mac = hmac.getMac().getBytes();
+
+  const pfx = seq([
+    int(3),
+    seq([oid(OID.data), ctx0(octet(authSafeDer))]),
+    seq([seq([seq([oid(mode === '3des' ? OID.sha1 : OID.sha256), nul()]), octet(mac)]), octet(macSalt), int(PFX_ITER)]),
+  ]);
+  return derOf(pfx);
+}
+
+// ============================================================ Reading PKCS#12
+
+function openPfx(bin, password) {
+  let obj;
+  try { obj = asn1.fromDer(bin); } catch { throw new UserError(T('Die Datei ist keine gültige PFX/PKCS#12-Datei.', 'The file is not a valid PFX/PKCS#12 file.')); }
+  const tries = password ? [password] : ['', null];   // "empty" and "no" password differ in PKCS#12
+  let last;
+  for (const pw of tries) {
+    try { return forge.pkcs12.pkcs12FromAsn1(obj, false, pw); } catch (e) { last = e; }
+  }
+  throw new UserError(T('Die PFX-Datei konnte nicht geöffnet werden – Passwort falsch, Datei beschädigt oder Verschlüsselungsverfahren nicht unterstützt.',
+                        'The PFX file could not be opened – wrong password, corrupt file or unsupported encryption method.') +
+    (last && last.message ? `\n(${last.message})` : ''));
+}
+
+function readPfx(bin, password) {
+  const p12 = openPfx(bin, password);
+  const bags = (type) => p12.getBags({ bagType: type })[type] || [];
+  const certs = [];
+  for (const b of bags(OID.certBag)) {
+    // forge only parses RSA certificates; others are kept as raw ASN.1
+    const der = b.cert ? derOf(pki.certificateToAsn1(b.cert)) : b.asn1 ? derOf(b.asn1) : null;
+    if (der && !certs.some(c => c.thumb === sha1Hex(der))) certs.push(parseCert(der, T('der PFX-Datei', 'the PFX file')));
+  }
+  const keyBags = bags(OID.shroudedKeyBag).concat(bags(OID.keyBag));
+  let key = null;
+  if (keyBags.length) {
+    const b = keyBags[0];
+    const info = b.key ? pki.wrapRsaPrivateKey(pki.privateKeyToAsn1(b.key)) : b.asn1;
+    if (!info) throw new UserError(T('Der private Schlüssel in der PFX-Datei konnte nicht gelesen werden.', 'The private key in the PFX file could not be read.'));
+    key = analyzeKeyInfo(info);
+  }
+  return { certs, key };
+}
+
+// ============================================================ Conversions
+
+async function pemToPfx(o) {
+  let certs = certsFromBytes(await readBytes(o.certFile), o.certFile.name);
+  if (o.chainFile) certs = certs.concat(certsFromBytes(await readBytes(o.chainFile), o.chainFile.name));
+  certs = certs.filter((c, i) => certs.findIndex(x => x.thumb === c.thumb) === i);
+  if (!certs.length) throw new UserError(T('In der Zertifikatsdatei wurde kein Zertifikat gefunden (erwartet: -----BEGIN CERTIFICATE-----).',
+                                           'No certificate was found in the certificate file (expected: -----BEGIN CERTIFICATE-----).'));
+
+  let key;
+  if (o.keyText != null) {
+    if (!o.keyText.trim()) throw new UserError(T('Bitte den privaten Schlüssel in das Textfeld einfügen.', 'Please paste the private key into the text box.'));
+    key = parseKey(o.keyText, o.keyPassword, true);
+  } else {
+    const src = o.keyFile || o.certFile;
+    const text = decodeText(await readBytes(src));
+    if (!/PRIVATE KEY-----/.test(text)) {
+      throw new UserError(o.keyFile
+        ? T('In der Schlüsseldatei wurde kein privater Schlüssel gefunden (erwartet: -----BEGIN ... PRIVATE KEY-----).',
+            'No private key was found in the key file (expected: -----BEGIN ... PRIVATE KEY-----).')
+        : T('Die Zertifikatsdatei enthält keinen privaten Schlüssel. Bitte die Schlüsseldatei auswählen oder den Schlüssel als Text einfügen.',
+            'The certificate file contains no private key. Please select the key file or paste the key as text.'));
+    }
+    key = parseKey(text, o.keyPassword, false);
+  }
+
+  const leaf = await findCertForKey(certs, key);
+  if (!leaf) throw new UserError(T('Der private Schlüssel passt zu keinem der Zertifikate. Bitte prüfen, ob Zertifikat und Schlüssel zusammengehören.',
+                                   'The private key does not match any of the certificates. Please check that certificate and key belong together.'));
+  const chain = orderChain(leaf, certs.filter(c => c !== leaf));
+
+  const pfx = buildPfx(key.info, [leaf, ...chain].map(c => c.der), o.password, o.mode);
+
+  // Cross-check: can the new file be read again?
+  const check = readPfx(pfx, o.password);
+  if (!check.key || check.certs.length !== chain.length + 1) {
+    throw new UserError(T('Interner Fehler: Die erzeugte PFX-Datei ist unvollständig.', 'Internal error: the generated PFX file is incomplete.'));
+  }
+  return { leaf, chain, pfx };
+}
+
+async function pfxToPem(o) {
+  const { certs, key } = readPfx(bytesToBin(await readBytes(o.pfxFile)), o.password);
+  if (!certs.length) throw new UserError(T('Die PFX-Datei enthält keine Zertifikate.', 'The PFX file contains no certificates.'));
+
+  const leaf = (key && await findCertForKey(certs, key)) || findLeaf(certs);
+  const chain = orderChain(leaf, certs.filter(c => c !== leaf));
+
+  let keyPem = null;
+  if (key) {
+    keyPem = o.keyPassword
+      ? pki.encryptedPrivateKeyToPem(pki.encryptPrivateKeyInfo(key.info, o.keyPassword, { algorithm: 'aes256', count: KEY_ITER, prfAlgorithm: 'sha256' })).replace(/\r\n/g, '\n')
+      : toPem('PRIVATE KEY', key.der);
+  }
+  const leafPem = toPem('CERTIFICATE', leaf.der);
+  const chainPem = chain.map(c => toPem('CERTIFICATE', c.der)).join('');
+
+  const b = o.baseName, files = [];
+  if (o.combined) {
+    files.push({ name: b + '.pem', text: (keyPem || '') + leafPem + chainPem });
+  } else {
+    files.push({ name: b + '.crt', text: leafPem });
+    if (keyPem) files.push({ name: b + '.key', text: keyPem });
+    if (chain.length) {
+      files.push({ name: b + '.chain.crt', text: chainPem });
+      files.push({ name: b + '.fullchain.crt', text: leafPem + chainPem });
+    }
+  }
+  return { leaf, chain, hasKey: !!key, files };
+}
+
+// For automated tests
+window.PemPfx = { pemToPfx, pfxToPem, setLang };
+
+// ============================================================ UI
+
+function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  const kb = (n / 1024).toFixed(1);
+  return (lang === 'de' ? kb.replace('.', ',') : kb) + ' KB';
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Favicon from the logo
+document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent($('logo').outerHTML);
+
+// Tabs
+const tabs = [$('tab-a'), $('tab-b')];
+function selectTab(t) {
+  tabs.forEach(x => {
+    const on = x === t;
+    x.setAttribute('aria-selected', on);
+    x.tabIndex = on ? 0 : -1;
+    $(x.getAttribute('aria-controls')).hidden = !on;
+  });
+}
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => selectTab(t));
+  t.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = tabs[(i + 1) % 2]; selectTab(n); n.focus(); }
+  });
+});
+
+// File drop zones
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => e.preventDefault());
+function initDrop(el, onPick) {
+  const input = el.querySelector('input[type=file]'), name = el.querySelector('.drop-name');
+  const setFile = (f) => {
+    el.file = f || null;
+    el.classList.toggle('has-file', !!f);
+    name.textContent = f ? `${f.name}  (${fmtSize(f.size)})` : '';
+    if (f && onPick) onPick(f);
+  };
+  input.addEventListener('change', () => setFile(input.files[0]));
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
+  el.addEventListener('dragleave', () => el.classList.remove('over'));
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+  el.querySelector('.drop-clear').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); input.value = ''; setFile(null); });
+  return el;
+}
+const stem = (n) => n.replace(/\.[^.]+$/, '');
+const aCert = initDrop($('a-cert'), f => { if (!$('a-out').value.trim()) $('a-out').value = stem(f.name) + '.pfx'; });
+const aKey = initDrop($('a-key'));
+const aChain = initDrop($('a-chain'));
+const bPfx = initDrop($('b-pfx'), f => { $('b-base').value = stem(f.name); });
+
+// Key: from file or as text
+document.querySelectorAll('input[name=keymode]').forEach(r => r.addEventListener('change', () => {
+  const text = document.querySelector('input[name=keymode]:checked').value === 'text';
+  $('key-file-box').hidden = text;
+  $('key-text-box').hidden = !text;
+  if (text) $('a-keytext').focus();
+}));
+$('a-paste').addEventListener('click', async () => {
+  try { $('a-keytext').value = await navigator.clipboard.readText(); }
+  catch {
+    alert(T('Der Browser erlaubt keinen Zugriff auf die Zwischenablage. Bitte mit Strg+V einfügen.',
+            'The browser does not allow clipboard access. Please paste with Ctrl+V.'));
+    $('a-keytext').focus();
+  }
+});
+const kt = $('a-keytext');
+kt.addEventListener('dragover', e => e.preventDefault());
+kt.addEventListener('drop', async e => {
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  e.preventDefault();
+  if (f.size > 1e6) { alert(T('Die Datei ist zu groß für einen Schlüssel.', 'The file is too large to be a key.')); return; }
+  kt.value = await f.text();
+});
+
+// Results
+function download(name, data, mime) {
+  const blob = new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function showError(box, msg) {
+  box.className = 'result err';
+  box.innerHTML = `<h3>${esc(T('Umwandlung fehlgeschlagen', 'Conversion failed'))}</h3><p>${esc(msg)}</p>`;
+  box.hidden = false;
+}
+
+function showSuccess(box, { title, leaf, chain, notes = [], files }) {
+  const d = describe(leaf);
+  box.className = 'result ok';
+  box.innerHTML = `<h3>${esc(title)}</h3>
+    <p><strong>${esc(T('Zertifikat:', 'Certificate:'))}</strong> ${esc(d.text)}${d.expired ? ` <span class="warn">– ${esc(T('abgelaufen!', 'expired!'))}</span>` : ''}</p>
+    <p><strong>${esc(T('Zwischenzertifikate:', 'Intermediate certificates:'))}</strong> ${chain.length}</p>
+    ${notes.map(n => `<p class="warn">${esc(n)}</p>`).join('')}
+    <ul class="files"></ul>
+    ${files.length > 1 ? `<div class="all"><button type="button" class="btn small">${esc(T('Alle herunterladen', 'Download all'))}</button></div>` : ''}`;
+  const ul = box.querySelector('.files');
+  for (const f of files) {
+    const isText = typeof f.text === 'string';
+    const data = isText ? f.text : binToBytes(f.bin);
+    const mime = isText ? 'application/x-pem-file' : 'application/x-pkcs12';
+    const li = document.createElement('li');
+    li.className = 'file';
+    li.innerHTML = `<div class="file-head">
+        <span class="file-name">${esc(f.name)}<small>${fmtSize(isText ? new Blob([f.text]).size : f.bin.length)}</small></span>
+        ${isText ? `<button type="button" class="btn small ghost" data-copy>${esc(T('Kopieren', 'Copy'))}</button>` : ''}
+        <button type="button" class="btn small" data-dl>${esc(T('Herunterladen', 'Download'))}</button>
+      </div>
+      ${isText ? `<details><summary>${esc(T('Inhalt anzeigen', 'Show content'))}</summary><pre>${esc(f.text)}</pre></details>` : ''}`;
+    li.querySelector('[data-dl]').addEventListener('click', () => download(f.name, data, mime));
+    const cp = li.querySelector('[data-copy]');
+    if (cp) cp.addEventListener('click', async () => {
+      const label = cp.textContent;
+      try { await navigator.clipboard.writeText(f.text); cp.textContent = T('Kopiert ✓', 'Copied ✓'); }
+      catch { cp.textContent = T('Nicht möglich', 'Not possible'); }
+      setTimeout(() => cp.textContent = label, 1800);
+    });
+    ul.appendChild(li);
+  }
+  const all = box.querySelector('.all button');
+  if (all) all.addEventListener('click', async () => {
+    for (const f of files) { download(f.name, typeof f.text === 'string' ? f.text : binToBytes(f.bin), 'application/octet-stream'); await new Promise(r => setTimeout(r, 350)); }
+  });
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function run(btn, box, work) {
+  btn.disabled = true;
+  const old = btn.innerHTML;
+  btn.textContent = T('Wird umgewandelt …', 'Converting …');
+  box.hidden = true;
+  await new Promise(r => setTimeout(r, 30)); // let the UI repaint first
+  try { await work(); }
+  catch (e) {
+    console.error(e);
+    showError(box, e instanceof UserError ? e.message : T('Unerwarteter Fehler: ', 'Unexpected error: ') + (e && e.message || e));
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = old;
+  }
+}
+
+// PEM -> PFX
+$('form-a').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const box = $('a-result');
+  const textMode = document.querySelector('input[name=keymode]:checked').value === 'text';
+  if (!aCert.file) return showError(box, T('Bitte eine Zertifikatsdatei auswählen.', 'Please select a certificate file.'));
+  if (textMode && !$('a-keytext').value.trim()) return showError(box, T('Bitte den privaten Schlüssel in das Textfeld einfügen – oder auf „Aus Datei“ umstellen.',
+                                                                       'Please paste the private key into the text box – or switch to “From file”.'));
+  if ($('a-pw').value !== $('a-pw2').value) return showError(box, T('Die beiden PFX-Passwörter stimmen nicht überein.', 'The two PFX passwords do not match.'));
+  if (!$('a-pw').value && !confirm(T('Die PFX-Datei wird ohne Passwort erstellt. Der private Schlüssel ist damit ungeschützt.\n\nTrotzdem fortfahren?',
+                                     'The PFX file will be created without a password, leaving the private key unprotected.\n\nContinue anyway?'))) return;
+  let outName = $('a-out').value.trim() || stem(aCert.file.name) + '.pfx';
+  if (!/\.(pfx|p12)$/i.test(outName)) outName += '.pfx';
+
+  run($('a-go'), box, async () => {
+    const r = await pemToPfx({
+      certFile: aCert.file,
+      keyFile: textMode ? null : aKey.file,
+      keyText: textMode ? $('a-keytext').value : null,
+      keyPassword: $('a-keypw').value,
+      chainFile: aChain.file,
+      password: $('a-pw').value,
+      mode: $('a-enc').value,
+    });
+    showSuccess(box, {
+      title: T('PFX-Datei erstellt', 'PFX file created') + (textMode ? T(' (Schlüssel aus Textfeld)', ' (key from text box)') : ''),
+      leaf: r.leaf, chain: r.chain, files: [{ name: outName, bin: r.pfx }],
+    });
+  });
+});
+
+// PFX -> PEM
+$('form-b').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const box = $('b-result');
+  if (!bPfx.file) return showError(box, T('Bitte eine PFX-Datei auswählen.', 'Please select a PFX file.'));
+  const base = ($('b-base').value.trim() || stem(bPfx.file.name)).replace(/[\\/:*?"<>|]/g, '_');
+
+  run($('b-go'), box, async () => {
+    const r = await pfxToPem({
+      pfxFile: bPfx.file,
+      password: $('b-pw').value,
+      baseName: base,
+      combined: document.querySelector('input[name=bfmt]:checked').value === 'combined',
+      keyPassword: $('b-keypw').value,
+    });
+    const notes = [];
+    if (!r.hasKey) notes.push(T('Hinweis: Die PFX-Datei enthält keinen privaten Schlüssel.', 'Note: the PFX file contains no private key.'));
+    else if (!$('b-keypw').value) notes.push(T('Hinweis: Der private Schlüssel liegt unverschlüsselt vor – bitte sicher aufbewahren.',
+                                               'Note: the private key is unencrypted – please keep it safe.'));
+    showSuccess(box, { title: T('PEM-Dateien erstellt', 'PEM files created'), leaf: r.leaf, chain: r.chain, notes, files: r.files });
+  });
+});
+})();
+</script>
+</body>
+</html>
